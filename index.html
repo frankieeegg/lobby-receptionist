@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Reception">
+<title>Rogers Electro-Mechanical – Reception</title>
+<style>
+/* ======================================================================
+   Rogers Electro-Mechanical – Lobby Virtual Receptionist
+   Change the brand colours here if they don't match the logo exactly.
+   ====================================================================== */
+:root{
+  --brand:#c8102e;          /* accent (buttons, highlights) */
+  --brand-dark:#9b0c23;
+  --navy:#0f1d2e;           /* background */
+  --navy-2:#16283f;
+  --panel:#ffffff;
+  --ink:#14202e;
+  --muted:#5b6b7d;
+  --line:#dde3ea;
+  --ok:#1f8a4c;
+  --radius:22px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font-family:var(--font);color:var(--ink);
+  background:radial-gradient(1200px 800px at 20% 10%, var(--navy-2), var(--navy));
+  overflow:hidden;-webkit-user-select:none;user-select:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+input,textarea{-webkit-user-select:text;user-select:text}
+
+/* ---------- header ---------- */
+header{
+  height:96px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 36px;
+}
+.logo-wrap{background:#fff;border-radius:14px;padding:10px 18px;display:flex;align-items:center;height:68px}
+.logo-wrap img{height:48px;width:auto;display:block}
+.logo-text{font-weight:800;font-size:22px;letter-spacing:.3px;color:var(--navy)}
+.clock{color:#fff;text-align:right;line-height:1.15}
+.clock .t{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
+.clock .d{font-size:15px;opacity:.7}
+
+/* ---------- layout ---------- */
+.stage{
+  height:calc(100% - 96px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
+  gap:28px;padding:8px 36px 32px;
+}
+@media (orientation:portrait){
+  .stage{grid-template-columns:1fr;grid-template-rows:minmax(0,.9fr) minmax(0,1.1fr)}
+}
+
+/* ---------- avatar ---------- */
+.avatar-pane{
+  position:relative;border-radius:var(--radius);overflow:hidden;
+  background:linear-gradient(180deg,#203651,#0c1622);
+  box-shadow:0 20px 60px rgba(0,0,0,.35);
+}
+#did-target{position:absolute;inset:0}
+#did-target:empty{display:none}
+.avatar-fallback{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:#fff;text-align:center;padding:30px;
+}
+.avatar-fallback .ring{
+  width:220px;height:220px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 0 10px rgba(255,255,255,.08),0 0 0 22px rgba(255,255,255,.04);
+}
+.avatar-fallback .ring img{width:150px;height:auto}
+.avatar-fallback .ring.talking{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 16px rgba(200,16,46,.35),0 0 0 32px rgba(200,16,46,.12)}}
+.avatar-fallback h2{font-size:28px;margin:34px 0 6px}
+.avatar-fallback p{opacity:.7;margin:0;font-size:17px}
+.avatar-pane.live .avatar-fallback{display:none}
+.conn{
+  position:absolute;left:16px;bottom:16px;z-index:5;background:rgba(0,0,0,.45);color:#fff;
+  font-size:13px;padding:6px 12px;border-radius:99px;display:none;
+}
+.conn.show{display:block}
+
+/* ---------- right panel ---------- */
+.panel{
+  background:var(--panel);border-radius:var(--radius);padding:40px 44px;
+  box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:auto;position:relative;
+}
+.screen{display:none;animation:fade .35s ease}
+.screen.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font-size:46px;line-height:1.05;margin:0 0 10px;letter-spacing:-.5px}
+h1 small{display:block;font-size:26px;color:var(--muted);font-weight:600;margin-top:8px;letter-spacing:0}
+.lead{font-size:20px;color:var(--muted);margin:0 0 30px}
+
+.btn{
+  appearance:none;border:0;border-radius:18px;font:inherit;font-weight:700;cursor:pointer;
+  padding:22px 28px;font-size:24px;display:flex;align-items:center;justify-content:center;gap:12px;width:100%;
+  transition:transform .08s ease, background .2s ease;
+}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:var(--brand);color:#fff}
+.btn-primary:active{background:var(--brand-dark)}
+.btn-ghost{background:#eef2f6;color:var(--ink)}
+.btn[disabled]{opacity:.5}
+.lang-buttons{display:grid;gap:16px;margin-top:34px}
+.lang-buttons .btn span.sub{font-weight:500;opacity:.85;font-size:18px}
+
+label.f{display:block;font-weight:700;font-size:17px;margin:20px 0 8px}
+label.f em{font-weight:500;color:var(--muted);font-style:normal}
+input.t,textarea.t{
+  width:100%;font:inherit;font-size:24px;padding:16px 18px;border:2px solid var(--line);border-radius:14px;
+  background:#f9fbfc;color:var(--ink);outline:none;
+}
+input.t:focus,textarea.t:focus{border-color:var(--brand);background:#fff}
+textarea.t{min-height:90px;resize:none}
+.hint{font-size:15px;color:var(--muted);margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{
+  border:2px solid var(--line);background:#fff;border-radius:99px;padding:12px 20px;font:inherit;font-size:19px;
+  font-weight:600;color:var(--ink);cursor:pointer;
+}
+.chip.sel{border-color:var(--brand);background:var(--brand);color:#fff}
+.row-actions{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-top:30px}
+.ask{margin-top:16px}
+
+.done-icon{
+  width:96px;height:96px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:56px;margin-bottom:24px;
+}
+.countdown{color:var(--muted);font-size:16px;margin-top:30px}
+.phone{font-size:30px;font-weight:800;color:var(--brand);margin:10px 0 0}
+.foot{position:absolute;right:22px;bottom:14px;font-size:12px;color:#b1bcc8}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-wrap">
+    <img id="logo" alt="Rogers Electro-Mechanical" src="logo.png"
+         onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://www.rogerselectric.ca/assets/logo-color.png'}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-text',textContent:'Rogers Electro-Mechanical'}))}">
+  </div>
+  <div class="clock"><div class="t" id="clk-t">--:--</div><div class="d" id="clk-d"></div></div>
+</header>
+
+<main class="stage">
+  <!-- Avatar -->
+  <section class="avatar-pane" id="avatarPane">
+    <div id="did-target"></div>
+    <div class="avatar-fallback">
+      <div class="ring" id="ring"><img src="logo.png" alt=""
+        onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://www.rogerselectric.ca/assets/logo-icon-large.png'}"></div>
+      <h2 id="fb-title">Welcome</h2>
+      <p id="fb-sub">Touch the screen to check in</p>
+    </div>
+    <div class="conn" id="conn"></div>
+  </section>
+
+  <!-- Right panel -->
+  <section class="panel">
+
+    <!-- 1. Welcome -->
+    <div class="screen on" id="s-welcome">
+      <h1>Welcome<small>Bienvenue</small></h1>
+      <p class="lead">Rogers Electro-Mechanical — Labrador</p>
+      <div class="lang-buttons">
+        <button class="btn btn-primary" data-start="en">Check in <span class="sub">· English</span></button>
+        <button class="btn btn-primary" data-start="fr">S’enregistrer <span class="sub">· Français</span></button>
+      </div>
+    </div>
+
+    <!-- 2. Check-in form -->
+    <div class="screen" id="s-form">
+      <h1 data-i18n="formTitle">Let’s get you checked in</h1>
+      <p class="lead" data-i18n="formLead">This only takes a moment.</p>
+
+      <label class="f" for="f-name" data-i18n="name">Your name</label>
+      <input class="t" id="f-name" autocomplete="off" autocapitalize="words" enterkeyhint="next">
+
+      <label class="f" for="f-company"><span data-i18n="company">Company</span> <em data-i18n="optional">(optional)</em></label>
+      <input class="t" id="f-company" autocomplete="off" autocapitalize="words" enterkeyhint="next">
+      <div class="hint" data-i18n="dictate">Tip: tap the 🎤 on the keyboard to speak instead of typing.</div>
+
+      <div id="host-block">
+        <label class="f" data-i18n="whoSee">Who are you here to see?</label>
+        <div class="chips" id="host-chips"></div>
+      </div>
+
+      <label class="f" data-i18n="reason">Reason for your visit</label>
+      <div class="chips" id="reason-chips"></div>
+
+      <label class="f" for="f-note"><span data-i18n="note">Anything else we should know?</span> <em data-i18n="optional">(optional)</em></label>
+      <textarea class="t" id="f-note" autocapitalize="sentences"></textarea>
+
+      <div class="row-actions">
+        <button class="btn btn-ghost" id="btn-cancel" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="btn-submit" data-i18n="submit">Check in</button>
+      </div>
+      <button class="btn btn-ghost ask" id="btn-ask" data-i18n="ask">💬 Ask the receptionist a question</button>
+    </div>
+
+    <!-- 3. Done -->
+    <div class="screen" id="s-done">
+      <div class="done-icon">✓</div>
+      <h1 id="done-title">Thanks!</h1>
+      <p class="lead" id="done-msg"></p>
+      <button class="btn btn-ghost" id="btn-finish" data-i18n="finish">Done</button>
+      <div class="countdown" id="countdown"></div>
+    </div>
+
+    <!-- 4. Could not notify -->
+    <div class="screen" id="s-error">
+      <h1 data-i18n="errTitle">Sorry, something went wrong</h1>
+      <p class="lead" data-i18n="errMsg">I couldn’t reach our team just now. Please call:</p>
+      <p class="phone" id="err-phone"></p>
+      <button class="btn btn-ghost" id="btn-err-back" style="margin-top:30px" data-i18n="finish">Done</button>
+    </div>
+
+    <div class="foot" id="foot"></div>
+  </section>
+</main>
+
+<script>
+/* ======================================================================
+   SETTINGS – fill these in (see README.md)
+   ====================================================================== */
+const CONFIG = {
+  // D-ID Agent (studio.d-id.com → Agents → your agent → ⋯ → Embed)
+  DID_AGENT_ID:   "PASTE_D-ID_AGENT_ID",
+  DID_CLIENT_KEY: "PASTE_D-ID_CLIENT_KEY",
+
+  // Google Apps Script web app URL (ends in /exec) and the same TOKEN set in Code.gs
+  NOTIFY_URL:  "https://script.google.com/macros/s/AKfycbxrx7MYAYffYuyye8iFZe5IZV0r9bJfYLqzKSZEMwKrB0ngoE7BQvSrEN9vnJ42n2yNoA/exec",
+  NOTIFY_TOKEN:"rogers-lobby-daQUmw_IsJz-qQSUw2SB_Clb",
+
+  // Who visitors can ask for. The id must match a HOSTS entry in Code.gs.
+  // With only one entry, the "who are you here to see" question is skipped.
+  STAFF: [
+    { id:"frank", name:"Frank" }
+  ],
+
+  PHONE: "(709) 364-3581",       // shown if notifying fails
+  TAKE_PHOTO: false,             // true = attach a front-camera snapshot to the email (post a sign in the lobby)
+  FORM_TIMEOUT_SEC: 120,         // reset if a visitor walks away mid check-in
+  DONE_RESET_SEC: 40             // reset after "thanks" screen
+};
+
+/* ======================================================================
+   Text (English / French)
+   ====================================================================== */
+const T = {
+  en:{
+    formTitle:"Let’s get you checked in", formLead:"This only takes a moment.",
+    name:"Your name", company:"Company", optional:"(optional)",
+    dictate:"Tip: tap the 🎤 on the keyboard to speak instead of typing.",
+    whoSee:"Who are you here to see?", reason:"Reason for your visit",
+    note:"Anything else we should know?", cancel:"Cancel", submit:"Check in",
+    ask:"💬 Ask the receptionist a question", finish:"Done",
+    errTitle:"Sorry, something went wrong", errMsg:"I couldn’t reach our team just now. Please call:",
+    reasons:["Drop-off","Pick-up","Meeting","Delivery","Quote / parts","Other"],
+    needName:"Please enter your name.",
+    greet:"Hi, welcome to Rogers Electro-Mechanical. Please tell me your name and who you’re here to see, and I’ll let them know you’ve arrived.",
+    askLine:"Sure, go ahead and ask me. I’m listening.",
+    thanksTitle:n=>`Thanks, ${n}!`,
+    thanksMsg:h=>`${h} has been notified and will be with you shortly. Please have a seat.`,
+    thanksSay:(n,h)=>`Thanks, ${n}. I’ve let ${h} know you’re here. Please have a seat, they’ll be right with you.`,
+    errSay:`Sorry, I couldn’t reach the team. Please call ${"{phone}"}.`,
+    resetIn:s=>`This screen will reset in ${s} s`,
+    connecting:"Connecting receptionist…", fbTitle:"Welcome", fbSub:"Touch the screen to check in",
+    teamWord:"our team"
+  },
+  fr:{
+    formTitle:"Enregistrement", formLead:"Cela ne prend qu’un instant.",
+    name:"Votre nom", company:"Entreprise", optional:"(facultatif)",
+    dictate:"Astuce : touchez le 🎤 du clavier pour parler au lieu d’écrire.",
+    whoSee:"Qui venez-vous voir ?", reason:"Motif de votre visite",
+    note:"Autre chose à nous dire ?", cancel:"Annuler", submit:"M’enregistrer",
+    ask:"💬 Poser une question à la réceptionniste", finish:"Terminé",
+    errTitle:"Désolé, un problème est survenu", errMsg:"Je n’ai pas pu joindre l’équipe. Veuillez appeler le :",
+    reasons:["Dépôt","Ramassage","Rendez-vous","Livraison","Soumission / pièces","Autre"],
+    needName:"Veuillez entrer votre nom.",
+    greet:"Bonjour et bienvenue chez Rogers Électro-Mécanique. Dites-moi votre nom et qui vous venez voir, et je vais les prévenir de votre arrivée.",
+    askLine:"Bien sûr, posez-moi votre question. Je vous écoute.",
+    thanksTitle:n=>`Merci, ${n} !`,
+    thanksMsg:h=>`${h} a été avisé et sera avec vous sous peu. Veuillez vous asseoir.`,
+    thanksSay:(n,h)=>`Merci, ${n}. J’ai prévenu ${h} de votre arrivée. Veuillez vous asseoir, on sera avec vous dans un instant.`,
+    errSay:`Désolé, je n’ai pas pu joindre l’équipe. Veuillez appeler le ${"{phone}"}.`,
+    resetIn:s=>`Cet écran se réinitialisera dans ${s} s`,
+    connecting:"Connexion de la réceptionniste…", fbTitle:"Bienvenue", fbSub:"Touchez l’écran pour vous enregistrer",
+    teamWord:"notre équipe"
+  }
+};
+
+/* ======================================================================
+   App
+   ====================================================================== */
+const $ = s => document.querySelector(s);
+const state = { lang:"en", host:null, reason:null, timer:null, didReady:false, didLoading:false, queued:null, stream:null };
+const hasDID = !/^PASTE/.test(CONFIG.DID_AGENT_ID) && !/^PASTE/.test(CONFIG.DID_CLIENT_KEY);
+const hasNotify = /^https:\/\/script\.google\.com\//.test(CONFIG.NOTIFY_URL);
+
+// ----- clock -----
+function tick(){
+  const d=new Date(), loc = state.lang==="fr" ? "fr-CA" : "en-CA";
+  $("#clk-t").textContent = d.toLocaleTimeString(loc,{hour:"numeric",minute:"2-digit"});
+  $("#clk-d").textContent = d.toLocaleDateString(loc,{weekday:"long",month:"long",day:"numeric"});
+}
+tick(); setInterval(tick, 10000);
+
+// ----- screens -----
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on", s.id===id));
+}
+function applyLang(){
+  const L=T[state.lang]; document.documentElement.lang=state.lang;
+  document.querySelectorAll("[data-i18n]").forEach(el=>{ const v=L[el.dataset.i18n]; if(typeof v==="string") el.textContent=v; });
+  $("#fb-title").textContent=L.fbTitle; $("#fb-sub").textContent=L.fbSub;
+  // reasons
+  const rc=$("#reason-chips"); rc.innerHTML="";
+  L.reasons.forEach((r,i)=>{ const b=chip(r,()=>{state.reason=T.en.reasons[i]+(state.lang==="fr"?` (${r})`:""); selectIn(rc,b);}); rc.appendChild(b); });
+  // hosts
+  const hc=$("#host-chips"); hc.innerHTML="";
+  CONFIG.STAFF.forEach(p=>{ const b=chip(p.name,()=>{state.host=p; selectIn(hc,b);}); hc.appendChild(b); });
+  if(CONFIG.STAFF.length<=1){ $("#host-block").style.display="none"; state.host=CONFIG.STAFF[0]||null; }
+  tick();
+}
+function chip(text,fn){ const b=document.createElement("button"); b.className="chip"; b.textContent=text; b.onclick=()=>{fn();bump();}; return b; }
+function selectIn(wrap,b){ wrap.querySelectorAll(".chip").forEach(c=>c.classList.toggle("sel",c===b)); }
+
+// ----- inactivity reset -----
+function bump(){
+  clearTimeout(state.timer);
+  if($("#s-form").classList.contains("on")) state.timer=setTimeout(resetKiosk, CONFIG.FORM_TIMEOUT_SEC*1000);
+}
+["touchstart","keydown","input"].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));
+
+// A full reload ends the avatar video session (so it stops billing) and clears everything.
+function resetKiosk(){ location.reload(); }
+
+/* ----- avatar: D-ID Agent (realistic) with a built-in voice fallback ----- */
+function loadDID(){
+  if(!hasDID || state.didLoading) return;
+  state.didLoading=true;
+  setConn(T[state.lang].connecting);
+  const s=document.createElement("script");
+  s.type="module"; s.src="https://agent.d-id.com/v2/index.js";
+  Object.entries({
+    "data-mode":"full", "data-target-id":"did-target",
+    "data-client-key":CONFIG.DID_CLIENT_KEY, "data-agent-id":CONFIG.DID_AGENT_ID,
+    "data-name":"did-agent", "data-auto-connect":"true", "data-orientation":"vertical",
+    "data-show-agent-name":"false", "data-show-restart-button":"false", "data-track":"false",
+    "data-speech-silence-timeout-ms":"900"
+  }).forEach(([k,v])=>s.setAttribute(k,v));
+  document.body.appendChild(s);
+
+  // wait for the D-ID API object, then listen for the connection
+  let tries=0;
+  const wait=setInterval(()=>{
+    const api=window.DID_AGENTS_API;
+    if(api && api.events){
+      clearInterval(wait);
+      $("#avatarPane").classList.add("live");
+      api.events.on("connection",({state:st})=>{
+        if(st==="connected"){
+          state.didReady=true; setConn("");
+          try{ api.functions.toggleMicState(true); }catch(e){} // start muted; "Ask" button unmutes
+          if(state.queued){ const q=state.queued; state.queued=null; api.functions.speak({type:"text",input:q}); }
+        } else if(st==="fail"||st==="closed"||st==="disconnected"){
+          state.didReady=false;
+        }
+      });
+      api.events.on("error",({error})=>{ console.warn("D-ID error",error); fallbackToVoice(); });
+    } else if(++tries>60){ clearInterval(wait); fallbackToVoice(); } // ~15 s
+  },250);
+}
+function fallbackToVoice(){
+  state.didReady=false; setConn("");
+  $("#avatarPane").classList.remove("live");
+  document.getElementById("did-target").innerHTML="";
+  if(state.queued){ const q=state.queued; state.queued=null; voice(q); }
+}
+function setConn(t){ const c=$("#conn"); c.textContent=t; c.classList.toggle("show",!!t); }
+
+function say(text){
+  if(hasDID && state.didReady){
+    try{ window.DID_AGENTS_API.functions.speak({type:"text",input:text}); return; }catch(e){ console.warn(e); }
+  }
+  if(hasDID && state.didLoading && !state.didReady){
+    state.queued=text;                                   // say it as soon as the avatar connects
+    setTimeout(()=>{ if(state.queued===text){ state.queued=null; voice(text);} }, 12000);
+    return;
+  }
+  voice(text);
+}
+function voice(text){                                    // iPad's own voice (no avatar)
+  if(!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang = state.lang==="fr" ? "fr-CA" : "en-CA";
+  const v=speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0,2)));
+  if(v) u.voice=v;
+  u.rate=1; const ring=$("#ring");
+  u.onstart=()=>ring.classList.add("talking"); u.onend=u.onerror=()=>ring.classList.remove("talking");
+  speechSynthesis.speak(u);
+}
+
+/* ----- optional camera snapshot ----- */
+async function startCamera(){
+  if(!CONFIG.TAKE_PHOTO || !navigator.mediaDevices) return;
+  try{ state.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640,height:480},audio:false}); }
+  catch(e){ console.warn("camera",e); }
+}
+async function snapshot(){
+  if(!state.stream) return "";
+  const v=document.createElement("video"); v.playsInline=true; v.muted=true; v.srcObject=state.stream;
+  await v.play(); await new Promise(r=>setTimeout(r,300));
+  const c=document.createElement("canvas"); c.width=v.videoWidth||640; c.height=v.videoHeight||480;
+  c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",0.7).split(",")[1];
+}
+
+/* ----- notify (Google Apps Script) ----- */
+async function notify(payload){
+  if(!hasNotify) throw new Error("NOTIFY_URL not set");
+  const body=JSON.stringify(payload);
+  try{
+    const r=await fetch(CONFIG.NOTIFY_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body});
+    const j=await r.json().catch(()=>({ok:r.ok}));
+    if(!j.ok) throw new Error(j.error||"notify failed");
+  }catch(e){
+    // Some networks block reading the reply; send blind as a second try.
+    await fetch(CONFIG.NOTIFY_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body});
+  }
+}
+
+/* ----- flow ----- */
+document.querySelectorAll("[data-start]").forEach(b=>b.addEventListener("click",()=>{
+  state.lang=b.dataset.start; applyLang(); show("s-form"); bump();
+  $("#fb-sub").textContent = state.lang==="fr" ? "Votre réceptionniste" : "Your receptionist";
+  // "Unlock" audio on iPad inside the tap, then start the avatar
+  try{ const u=new SpeechSynthesisUtterance(" "); u.volume=0; speechSynthesis.speak(u); }catch(e){}
+  loadDID(); startCamera();
+  say(T[state.lang].greet);
+}));
+// Tapping the avatar side on the welcome screen also starts
+$("#avatarPane").addEventListener("click",()=>{ if($("#s-welcome").classList.contains("on")) document.querySelector('[data-start="en"]').click(); });
+
+$("#f-name").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#f-company").focus(); }});
+$("#f-company").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); e.target.blur(); }});
+
+$("#btn-cancel").onclick=resetKiosk;
+$("#btn-finish").onclick=resetKiosk;
+$("#btn-err-back").onclick=resetKiosk;
+
+$("#btn-ask").onclick=()=>{
+  const L=T[state.lang];
+  if(state.didReady){
+    try{ window.DID_AGENTS_API.functions.toggleMicState(false); }catch(e){}
+    say(L.askLine);
+  } else {
+    say(state.lang==="fr" ? `Pour toute question, appelez le ${CONFIG.PHONE} ou terminez votre enregistrement et quelqu’un viendra vous voir.`
+                          : `For questions, finish checking in and someone will be right out, or call ${CONFIG.PHONE}.`);
+  }
+};
+
+$("#btn-submit").onclick=async()=>{
+  const L=T[state.lang];
+  const name=$("#f-name").value.trim();
+  if(!name){ $("#f-name").focus(); say(L.needName); return; }
+  const host=state.host || CONFIG.STAFF[0] || {id:"", name:L.teamWord};
+  const btn=$("#btn-submit"); btn.disabled=true; btn.textContent="…";
+  try{ if(state.didReady) window.DID_AGENTS_API.functions.toggleMicState(true); }catch(e){}
+  const payload={
+    token:CONFIG.NOTIFY_TOKEN, lang:state.lang, time:new Date().toISOString(),
+    name, company:$("#f-company").value.trim(), host:host.id, reason:state.reason||"",
+    note:$("#f-note").value.trim(), photo: await snapshot().catch(()=> "")
+  };
+  clearTimeout(state.timer);
+  try{
+    await notify(payload);
+    const first=name.split(/\s+/)[0];
+    $("#done-title").textContent=L.thanksTitle(first);
+    $("#done-msg").textContent=L.thanksMsg(host.name);
+    show("s-done"); say(L.thanksSay(first, host.name));
+    let s=CONFIG.DONE_RESET_SEC;
+    const cd=()=>{ $("#countdown").textContent=L.resetIn(s); if(s--<=0) resetKiosk(); };
+    cd(); setInterval(cd,1000);
+  }catch(e){
+    console.error(e);
+    $("#err-phone").textContent=CONFIG.PHONE;
+    show("s-error"); say(L.errSay.replace("{phone}",CONFIG.PHONE));
+    setTimeout(resetKiosk, 60000);
+  }
+};
+
+// Setup warnings (only visible to you while configuring)
+const missing=[]; if(!hasDID) missing.push("D-ID keys"); if(!hasNotify) missing.push("notify URL");
+if(missing.length) $("#foot").textContent="Setup needed: "+missing.join(", ");
+
+// Keep the screen from sleeping where supported
+if("wakeLock" in navigator){ const lock=()=>navigator.wakeLock.request("screen").catch(()=>{}); lock(); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) lock(); }); }
+
+applyLang();
+</script>
+</body>
+</html>
