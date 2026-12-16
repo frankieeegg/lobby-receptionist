@@ -64,7 +64,6 @@ header{
   box-shadow:0 20px 60px rgba(0,0,0,.35);
 }
 #did-target{position:absolute;inset:0}
-#did-target:empty{display:none}
 .avatar-fallback{
   position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
   color:#fff;text-align:center;padding:30px;
@@ -380,7 +379,7 @@ function loadDID(){
 function fallbackToVoice(){
   state.didReady=false; setConn("");
   $("#avatarPane").classList.remove("live");
-  document.getElementById("did-target").innerHTML="";
+  document.getElementById("did-target").style.display="none";  // avatar lives in shadow DOM; hide it
   if(state.queued){ const q=state.queued; state.queued=null; voice(q); }
 }
 function setConn(t){ const c=$("#conn"); c.textContent=t; c.classList.toggle("show",!!t); }
