@@ -146,6 +146,9 @@ textarea.t{min-height:90px;resize:none}
 @keyframes micpulse{50%{box-shadow:0 0 0 10px rgba(31,138,76,.25)}}
 .big-mic{width:100%;justify-content:center;padding:22px;font-size:24px;margin-bottom:6px}
 .heard{font-size:15px;color:var(--ok);margin-top:8px;min-height:18px}
+.talk-status{display:flex;align-items:center;gap:14px;font-size:24px;font-weight:700;color:var(--ok);margin-top:10px}
+.talk-status .dot{width:18px;height:18px;border-radius:50%;background:var(--ok);animation:micpulse 1.2s ease-in-out infinite}
+.talk-status.speaking{color:var(--brand)} .talk-status.speaking .dot{background:var(--brand)}
 .row-actions{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-top:30px}
 .ask{margin-top:16px}
 
@@ -194,6 +197,15 @@ textarea.t{min-height:90px;resize:none}
         <button class="btn btn-primary" data-start="en">Check in <span class="sub">· English</span></button>
         <button class="btn btn-primary" data-start="fr">S’enregistrer <span class="sub">· Français</span></button>
       </div>
+    </div>
+
+    <!-- 1b. Hands-free: just talk -->
+    <div class="screen" id="s-talk">
+      <h1 data-i18n="talkTitle">Just talk to me</h1>
+      <p class="lead" data-i18n="talkLead">No need to touch anything — I’ll ask your name and let the team know you’re here.</p>
+      <div class="talk-status" id="talk-status"><span class="dot"></span><span id="talk-status-text" data-i18n="talkListening">I’m listening…</span></div>
+      <p class="lead" style="margin-top:30px;font-size:18px" data-i18n="talkFr">Vous pouvez aussi me parler en français.</p>
+      <button class="btn btn-ghost" id="btn-use-form" style="margin-top:40px" data-i18n="useForm">Prefer to tap? Check in on screen</button>
     </div>
 
     <!-- 2. Check-in form -->
@@ -283,7 +295,9 @@ const CONFIG = {
   MOTION_SENSITIVITY: 0.04,      // share of the picture that must change (0.02 = very sensitive, 0.08 = less)
   MOTION_PIXEL_DIFF: 28,         // how much a pixel must change to count
   MOTION_FRAMES: 2,              // consecutive moving frames (5 per second) needed to wake
-  MOTION_COOLDOWN_SEC: 20,       // after a reset, ignore motion this long
+  MOTION_COOLDOWN_SEC: 20,       // after a reset with no check-in, ignore motion this long
+  AFTER_CHECKIN_COOLDOWN_SEC: 180, // after a check-in, ignore motion this long (visitor is sitting in the lobby)
+  MAX_SESSION_SEC: 240,          // hard limit on one live avatar session (keeps costs down)
 
   TAKE_PHOTO: false,             // true = attach a front-camera snapshot to the email (post a sign in the lobby)
   FORM_TIMEOUT_SEC: 60,          // reset after this long with no touch and no motion
@@ -298,6 +312,9 @@ const T = {
     formTitle:"Let’s get you checked in", formLead:"This only takes a moment.",
     name:"Your name", company:"Company", optional:"(optional)",
     switchLang:"Français",
+    talkTitle:"Just talk to me", talkLead:"No need to touch anything — I’ll ask your name and let the team know you’re here.",
+    talkListening:"I’m listening…", talkSpeaking:"Speaking…", talkFr:"Vous pouvez aussi me parler en français.",
+    useForm:"Prefer to tap? Check in on screen",
     sayName:"Tap and say your name", listening:"Listening… go ahead", heardYou:"Got it:",
     didntCatch:"Sorry, I didn’t catch that. Tap the microphone and try again.",
     askCompany:n=>`Thanks, ${n}. Which company are you with? Tap it on the screen, or tap the microphone and say it.`,
@@ -324,6 +341,9 @@ const T = {
     formTitle:"Enregistrement", formLead:"Cela ne prend qu’un instant.",
     name:"Votre nom", company:"Entreprise", optional:"(facultatif)",
     switchLang:"English",
+    talkTitle:"Parlez-moi, tout simplement", talkLead:"Pas besoin de toucher l’écran — je vous demande votre nom et je préviens l’équipe.",
+    talkListening:"Je vous écoute…", talkSpeaking:"Je parle…", talkFr:"You can also speak to me in English.",
+    useForm:"Vous préférez toucher? Enregistrement à l’écran",
     sayName:"Touchez et dites votre nom", listening:"J’écoute… allez-y", heardYou:"Compris :",
     didntCatch:"Désolée, je n’ai pas bien compris. Touchez le micro et réessayez.",
     askCompany:n=>`Merci, ${n}. Pour quelle entreprise travaillez-vous? Touchez-la à l’écran, ou touchez le micro et dites-la.`,
@@ -442,7 +462,7 @@ function selectIn(wrap,b){ wrap.querySelectorAll(".chip").forEach(c=>c.classList
 // ----- inactivity reset -----
 function bump(){
   clearTimeout(state.timer);
-  if($("#s-form").classList.contains("on")) state.timer=setTimeout(resetKiosk, CONFIG.FORM_TIMEOUT_SEC*1000);
+  if($("#s-form").classList.contains("on")||$("#s-talk").classList.contains("on")) state.timer=setTimeout(resetKiosk, CONFIG.FORM_TIMEOUT_SEC*1000);
 }
 ["touchstart","keydown","input"].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));
 
@@ -472,21 +492,66 @@ function loadDID(){
     if(api && api.events){
       clearInterval(wait);
       $("#avatarPane").classList.add("live");
-      api.events.on("connection",({state:st})=>{
+      api.events.on("connection",({state:raw})=>{
+        const st=String(raw||"").toLowerCase();
         if(st==="connected"){
+          if(state.didReady) return;
           state.didReady=true; setConn("");
-          try{ api.functions.toggleMicState(true); }catch(e){} // start muted; "Ask" button unmutes
+          // Hands-free: the receptionist listens and talks on her own; she checks visitors in through this tool
+          try{ api.functions.registerClientTool("check_in_visitor", handsFreeCheckIn); }catch(e){ console.warn("tool",e); }
+          try{ api.functions.toggleMicState(false); }catch(e){}     // mic ON
           if(state.queued){ const q=state.queued; state.queued=null; api.functions.speak({type:"text",input:q}); }
-        } else if(st==="fail"||st==="closed"||st==="disconnected"){
+        } else if(st==="fail"){
+          fallbackToVoice();
+        } else if(st==="closed"||st==="completed"||st==="disconnected"){
           state.didReady=false;
+          if(st!=="disconnected") setTimeout(()=>{ if(!$("#s-done").classList.contains("on")) resetKiosk(); }, 8000);  // she ended the call
         }
+      });
+      api.events.on("agentActivity",({state:a})=>{
+        const talking=String(a).toUpperCase()==="TALKING";
+        const ts=$("#talk-status"); ts.classList.toggle("speaking",talking);
+        $("#talk-status-text").textContent = talking ? T[state.lang].talkSpeaking : T[state.lang].talkListening;
+        bump();
       });
       api.events.on("error",({error})=>{ console.warn("D-ID error",error); fallbackToVoice(); });
     } else if(++tries>60){ clearInterval(wait); fallbackToVoice(); } // ~15 s
   },250);
 }
+// Called by the receptionist (D-ID client tool) once she has the visitor's details by voice
+async function handsFreeCheckIn(args){
+  args = args || {};
+  if(state.checkedIn) return JSON.stringify({ok:true, note:"already checked in"});
+  const name=String(args.name||"").trim();
+  if(!name) return JSON.stringify({ok:false, error:"Ask the visitor for their name first."});
+  if(String(args.language||"").toLowerCase().startsWith("fr")){ state.lang="fr"; applyLang(); }
+  const host=state.host || CONFIG.STAFF[0] || {id:"", name:"Frank"};
+  try{
+    await notify({ token:CONFIG.NOTIFY_TOKEN, lang:state.lang, time:new Date().toISOString(),
+      name, company:String(args.company||"").trim(), host:host.id, reason:String(args.reason||"").trim(),
+      note:"Checked in by voice", photo: await snapshot().catch(()=> "") });
+  }catch(e){
+    console.error(e);
+    return JSON.stringify({ok:false, error:`Notification failed. Ask the visitor to call ${CONFIG.PHONE}.`});
+  }
+  state.checkedIn=true; showDone(name, host, false);
+  return JSON.stringify({ok:true, notified:host.name});
+}
+function showDone(name, host, speak){
+  const L=T[state.lang], first=name.split(/\s+/)[0];
+  try{ sessionStorage.setItem("rr_checkin","1"); }catch(e){}
+  clearTimeout(state.timer);
+  $("#done-title").textContent=L.thanksTitle(first);
+  $("#done-msg").textContent=L.thanksMsg(host.name);
+  show("s-done"); if(speak) say(L.thanksSay(first, host.name));
+  let s=CONFIG.DONE_RESET_SEC;
+  const cd=()=>{ $("#countdown").textContent=L.resetIn(s); if(s--<=0) resetKiosk(); };
+  cd(); setInterval(cd,1000);
+}
 function fallbackToVoice(){
+  if(!state.didLoading) return;
   state.didReady=false; setConn("");
+  if($("#s-talk").classList.contains("on")){ show("s-form"); bump(); state.queued = state.queued || T[state.lang].greet; }  // no live avatar: use the on-screen check-in
   $("#avatarPane").classList.remove("live");
   document.getElementById("did-target").style.display="none";  // avatar lives in shadow DOM; hide it
   if(state.queued){ const q=state.queued; state.queued=null; voice(q); }
@@ -545,7 +610,7 @@ function startMotion(){
 function onMotion(hits){
   if($("#s-welcome").classList.contains("on")){
     if(hits>=CONFIG.MOTION_FRAMES && Date.now()>state.armedAt) startCheckin("en");
-  } else if($("#s-form").classList.contains("on")) bump();   // someone's still there: don't reset
+  } else if($("#s-form").classList.contains("on")||$("#s-talk").classList.contains("on")) bump();   // someone's still there: don't reset
 }
 async function snapshot(){
   if(!state.stream) return "";
@@ -573,12 +638,19 @@ async function notify(payload){
 /* ----- flow ----- */
 function startCheckin(lang){
   if(state.started) return; state.started=true;
-  state.lang=lang; applyLang(); show("s-form"); bump();
+  state.lang=lang; applyLang();
   $("#fb-sub").textContent = state.lang==="fr" ? "Votre réceptionniste" : "Your receptionist";
   try{ const u=new SpeechSynthesisUtterance(" "); u.volume=0; speechSynthesis.speak(u); }catch(e){}
-  loadDID();                       // live avatar session starts only now (billing starts here)
-  say(T[state.lang].greet);
+  if(hasDID){
+    show("s-talk"); bump();
+    loadDID();                     // live avatar session starts only now (billing starts here); she greets and asks the name herself
+    setTimeout(resetKiosk, CONFIG.MAX_SESSION_SEC*1000);
+  } else {
+    show("s-form"); bump();
+    say(T[state.lang].greet);
+  }
 }
+$("#btn-use-form").onclick=()=>{ show("s-form"); bump(); };
 document.querySelectorAll("[data-start]").forEach(b=>b.addEventListener("click",()=>startCheckin(b.dataset.start)));
 // Tapping the avatar side on the welcome screen also starts
 $("#avatarPane").addEventListener("click",()=>{ if($("#s-welcome").classList.contains("on")) startCheckin("en"); });
@@ -590,8 +662,9 @@ const idle=$("#idle-vid");
 if(CONFIG.IDLE_VIDEO){ idle.src=CONFIG.IDLE_VIDEO; idle.addEventListener("playing",()=>$("#avatarPane").classList.add("idle-ok")); idle.play().catch(()=>{}); }
 
 // Motion wake: ignore motion for a short while after each reset so the last visitor walking away doesn't re-trigger it
-let lastReset=0; try{ lastReset=Number(sessionStorage.getItem("rr_reset")||0); }catch(e){}
-state.armedAt = lastReset + CONFIG.MOTION_COOLDOWN_SEC*1000;
+let lastReset=0, hadCheckin=false;
+try{ lastReset=Number(sessionStorage.getItem("rr_reset")||0); hadCheckin=sessionStorage.getItem("rr_checkin")==="1"; sessionStorage.removeItem("rr_checkin"); }catch(e){}
+state.armedAt = lastReset + (hadCheckin ? CONFIG.AFTER_CHECKIN_COOLDOWN_SEC : CONFIG.MOTION_COOLDOWN_SEC)*1000;
 startCamera();
 
 $("#f-name").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#f-company").focus(); }});
@@ -629,13 +702,8 @@ $("#btn-submit").onclick=async()=>{
   clearTimeout(state.timer);
   try{
     await notify(payload);
-    const first=name.split(/\s+/)[0];
-    $("#done-title").textContent=L.thanksTitle(first);
-    $("#done-msg").textContent=L.thanksMsg(host.name);
-    show("s-done"); say(L.thanksSay(first, host.name));
-    let s=CONFIG.DONE_RESET_SEC;
-    const cd=()=>{ $("#countdown").textContent=L.resetIn(s); if(s--<=0) resetKiosk(); };
-    cd(); setInterval(cd,1000);
+    state.checkedIn=true;
+    showDone(name, host, true);
   }catch(e){
     console.error(e);
     $("#err-phone").textContent=CONFIG.PHONE;
