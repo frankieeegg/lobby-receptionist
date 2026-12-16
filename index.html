@@ -63,7 +63,18 @@ header{
   background:linear-gradient(180deg,#203651,#0c1622);
   box-shadow:0 20px 60px rgba(0,0,0,.35);
 }
-#did-target{position:absolute;inset:0}
+#did-target{position:absolute;inset:0;z-index:2}
+#idle-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.avatar-pane.idle-ok #idle-vid{display:block}
+.avatar-pane.idle-ok .avatar-fallback{display:none}
+.idle-caption{
+  position:absolute;left:0;right:0;bottom:24px;text-align:center;color:#fff;font-size:26px;font-weight:700;
+  text-shadow:0 2px 12px rgba(0,0,0,.6);display:none;z-index:1;
+}
+.avatar-pane.idle-ok .idle-caption{display:block}
+.avatar-pane.live .idle-caption{display:none}
+.lang-switch{position:absolute;top:22px;right:24px;border:2px solid var(--line);background:#fff;border-radius:99px;
+  padding:8px 16px;font:inherit;font-weight:700;font-size:16px;color:var(--ink);cursor:pointer}
 .avatar-fallback{
   position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
   color:#fff;text-align:center;padding:30px;
@@ -124,6 +135,17 @@ textarea.t{min-height:90px;resize:none}
   font-weight:600;color:var(--ink);cursor:pointer;
 }
 .chip.sel{border-color:var(--brand);background:var(--brand);color:#fff}
+.voice-row{display:flex;gap:12px;align-items:stretch}
+.voice-row input.t{flex:1;min-width:0}
+.mic{
+  flex:0 0 auto;border:0;border-radius:14px;background:var(--brand);color:#fff;font:inherit;font-weight:700;font-size:20px;
+  padding:0 22px;display:flex;align-items:center;gap:10px;cursor:pointer;
+}
+.mic svg{width:26px;height:26px}
+.mic.listening{background:var(--ok);animation:micpulse 1s ease-in-out infinite}
+@keyframes micpulse{50%{box-shadow:0 0 0 10px rgba(31,138,76,.25)}}
+.big-mic{width:100%;justify-content:center;padding:22px;font-size:24px;margin-bottom:6px}
+.heard{font-size:15px;color:var(--ok);margin-top:8px;min-height:18px}
 .row-actions{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-top:30px}
 .ask{margin-top:16px}
 
@@ -149,6 +171,8 @@ textarea.t{min-height:90px;resize:none}
 <main class="stage">
   <!-- Avatar -->
   <section class="avatar-pane" id="avatarPane">
+    <video id="idle-vid" muted loop playsinline autoplay></video>
+    <div class="idle-caption" id="idle-caption">Welcome · Bienvenue</div>
     <div id="did-target"></div>
     <div class="avatar-fallback">
       <div class="ring" id="ring"><img src="logo.png" alt=""
@@ -174,15 +198,22 @@ textarea.t{min-height:90px;resize:none}
 
     <!-- 2. Check-in form -->
     <div class="screen" id="s-form">
+      <button class="lang-switch" id="btn-lang" type="button" data-i18n="switchLang">Français</button>
       <h1 data-i18n="formTitle">Let’s get you checked in</h1>
       <p class="lead" data-i18n="formLead">This only takes a moment.</p>
+
+      <button class="mic big-mic" id="mic-name" type="button"><span class="mic-ico"></span><span class="mic-label" data-i18n="sayName">Tap and say your name</span></button>
+      <div class="heard" id="heard-name"></div>
 
       <label class="f" for="f-name" data-i18n="name">Your name</label>
       <input class="t" id="f-name" autocomplete="off" autocapitalize="words" enterkeyhint="next">
 
-      <label class="f" for="f-company"><span data-i18n="company">Company</span> <em data-i18n="optional">(optional)</em></label>
-      <input class="t" id="f-company" autocomplete="off" autocapitalize="words" enterkeyhint="next">
-      <div class="hint" data-i18n="dictate">Tip: tap the 🎤 on the keyboard to speak instead of typing.</div>
+      <label class="f"><span data-i18n="company">Company</span> <em data-i18n="optional">(optional)</em></label>
+      <div class="chips" id="company-chips"></div>
+      <div class="voice-row" style="margin-top:12px">
+        <input class="t" id="f-company" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+        <button class="mic" id="mic-company" type="button" aria-label="Say company"><span class="mic-ico"></span></button>
+      </div>
 
       <div id="host-block">
         <label class="f" data-i18n="whoSee">Who are you here to see?</label>
@@ -192,8 +223,6 @@ textarea.t{min-height:90px;resize:none}
       <label class="f" data-i18n="reason">Reason for your visit</label>
       <div class="chips" id="reason-chips"></div>
 
-      <label class="f" for="f-note"><span data-i18n="note">Anything else we should know?</span> <em data-i18n="optional">(optional)</em></label>
-      <textarea class="t" id="f-note" autocapitalize="sentences"></textarea>
 
       <div class="row-actions">
         <button class="btn btn-ghost" id="btn-cancel" data-i18n="cancel">Cancel</button>
@@ -242,9 +271,22 @@ const CONFIG = {
     { id:"frank", name:"Frank" }
   ],
 
+  // One-tap company buttons (visitors can also say or type another)
+  COMPANIES: ["IOC / Rio Tinto", "Tacora", "ArcelorMittal", "MFQ", "Courier / Delivery"],
+
   PHONE: "(709) 364-3581",       // shown if notifying fails
+  // Idle loop of the avatar shown while waiting (free – the paid live session starts only when someone arrives)
+  IDLE_VIDEO: "https://agents-results.d-id.com/google-oauth2%7C101303074865696067567/v2_agt_GmiJNA0M/idle_video.mp4",
+
+  // Motion wake: the iPad's front camera watches for movement (frames are compared on the iPad and never saved or sent)
+  MOTION_WAKE: true,
+  MOTION_SENSITIVITY: 0.04,      // share of the picture that must change (0.02 = very sensitive, 0.08 = less)
+  MOTION_PIXEL_DIFF: 28,         // how much a pixel must change to count
+  MOTION_FRAMES: 2,              // consecutive moving frames (5 per second) needed to wake
+  MOTION_COOLDOWN_SEC: 20,       // after a reset, ignore motion this long
+
   TAKE_PHOTO: false,             // true = attach a front-camera snapshot to the email (post a sign in the lobby)
-  FORM_TIMEOUT_SEC: 120,         // reset if a visitor walks away mid check-in
+  FORM_TIMEOUT_SEC: 60,          // reset after this long with no touch and no motion
   DONE_RESET_SEC: 40             // reset after "thanks" screen
 };
 
@@ -255,14 +297,20 @@ const T = {
   en:{
     formTitle:"Let’s get you checked in", formLead:"This only takes a moment.",
     name:"Your name", company:"Company", optional:"(optional)",
-    dictate:"Tip: tap the 🎤 on the keyboard to speak instead of typing.",
+    switchLang:"Français",
+    sayName:"Tap and say your name", listening:"Listening… go ahead", heardYou:"Got it:",
+    didntCatch:"Sorry, I didn’t catch that. Tap the microphone and try again.",
+    askCompany:n=>`Thanks, ${n}. Which company are you with? Tap it on the screen, or tap the microphone and say it.`,
+    askReason:"Great. Now tap the reason for your visit, then tap Check in.",
+    noVoice:"Voice isn’t available on this device, please type your name.",
+    otherCo:"Other",
     whoSee:"Who are you here to see?", reason:"Reason for your visit",
     note:"Anything else we should know?", cancel:"Cancel", submit:"Check in",
     ask:"💬 Ask the receptionist a question", finish:"Done",
     errTitle:"Sorry, something went wrong", errMsg:"I couldn’t reach our team just now. Please call:",
     reasons:["Drop-off","Pick-up","Meeting","Delivery","Quote / parts","Other"],
     needName:"Please enter your name.",
-    greet:"Hi, welcome to Rogers Electro-Mechanical. Please tell me your name and who you’re here to see, and I’ll let them know you’ve arrived.",
+    greet:"Hi, welcome to Rogers Electro-Mechanical. Tap the red microphone button and tell me your name, and I’ll let the team know you’re here.",
     askLine:"Sure, go ahead and ask me. I’m listening.",
     thanksTitle:n=>`Thanks, ${n}!`,
     thanksMsg:h=>`${h} has been notified and will be with you shortly. Please have a seat.`,
@@ -275,14 +323,20 @@ const T = {
   fr:{
     formTitle:"Enregistrement", formLead:"Cela ne prend qu’un instant.",
     name:"Votre nom", company:"Entreprise", optional:"(facultatif)",
-    dictate:"Astuce : touchez le 🎤 du clavier pour parler au lieu d’écrire.",
+    switchLang:"English",
+    sayName:"Touchez et dites votre nom", listening:"J’écoute… allez-y", heardYou:"Compris :",
+    didntCatch:"Désolée, je n’ai pas bien compris. Touchez le micro et réessayez.",
+    askCompany:n=>`Merci, ${n}. Pour quelle entreprise travaillez-vous? Touchez-la à l’écran, ou touchez le micro et dites-la.`,
+    askReason:"Parfait. Touchez maintenant le motif de votre visite, puis M’enregistrer.",
+    noVoice:"La voix n’est pas disponible sur cet appareil, veuillez écrire votre nom.",
+    otherCo:"Autre",
     whoSee:"Qui venez-vous voir ?", reason:"Motif de votre visite",
     note:"Autre chose à nous dire ?", cancel:"Annuler", submit:"M’enregistrer",
     ask:"💬 Poser une question à la réceptionniste", finish:"Terminé",
     errTitle:"Désolé, un problème est survenu", errMsg:"Je n’ai pas pu joindre l’équipe. Veuillez appeler le :",
     reasons:["Dépôt","Ramassage","Rendez-vous","Livraison","Soumission / pièces","Autre"],
     needName:"Veuillez entrer votre nom.",
-    greet:"Bonjour et bienvenue chez Rogers Électro-Mécanique. Dites-moi votre nom et qui vous venez voir, et je vais les prévenir de votre arrivée.",
+    greet:"Bonjour et bienvenue chez Rogers Électro-Mécanique. Touchez le bouton rouge du micro et dites-moi votre nom, et je vais prévenir l’équipe de votre arrivée.",
     askLine:"Bien sûr, posez-moi votre question. Je vous écoute.",
     thanksTitle:n=>`Merci, ${n} !`,
     thanksMsg:h=>`${h} a été avisé et sera avec vous sous peu. Veuillez vous asseoir.`,
@@ -325,8 +379,63 @@ function applyLang(){
   const hc=$("#host-chips"); hc.innerHTML="";
   CONFIG.STAFF.forEach(p=>{ const b=chip(p.name,()=>{state.host=p; selectIn(hc,b);}); hc.appendChild(b); });
   if(CONFIG.STAFF.length<=1){ $("#host-block").style.display="none"; state.host=CONFIG.STAFF[0]||null; }
+  // companies
+  const cc=$("#company-chips"); cc.innerHTML="";
+  CONFIG.COMPANIES.forEach(c=>{ const b=chip(c,()=>{ $("#f-company").value=c; selectIn(cc,b); afterCompany(); }); cc.appendChild(b); });
+  const other=chip(L.otherCo,()=>{ selectIn(cc,other); $("#f-company").value=""; listenInto("company"); }); cc.appendChild(other);
+  document.querySelectorAll(".mic-ico").forEach(s=>s.innerHTML=MIC_SVG);
   tick();
 }
+const MIC_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg>';
+
+/* ----- voice input (no typing needed) ----- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null;
+function titleCase(s){ return s.replace(/\s+/g," ").trim().split(" ").map(w=>w? w[0].toUpperCase()+w.slice(1):w).join(" "); }
+function parseSpoken(text, field){
+  let t=text.trim().replace(/[.!?]+$/,"");
+  if(field==="name"){
+    t=t.replace(/^(hi|hello|hey|bonjour|salut)[,!\s]+/i,"")
+       .replace(/^(my name is|my name's|i am|i'm|it's|this is|the name is|je m'appelle|je m’appelle|je suis|c'est|c’est|moi c'est|mon nom est)\s+/i,"");
+    let company="";
+    const m=t.match(/^(.+?)\s+(?:from|with|of|avec|chez|de chez)\s+(.+)$/i);   // "John Smith from IOC"
+    if(m){ t=m[1]; company=m[2]; }
+    return { name:titleCase(t), company: company? company.replace(/^(the)\s+/i,"").trim() : "" };
+  }
+  t=t.replace(/^(i'm |i am |i work |we're |je suis |je travaille )?(with|from|for|at|pour|chez|avec)\s+/i,"");
+  return { company: t.length<=3 ? t.toUpperCase() : titleCase(t) };
+}
+function listenInto(field){
+  const L=T[state.lang], btn=$(field==="name"?"#mic-name":"#mic-company");
+  if(!SR){ say(L.noVoice); $(field==="name"?"#f-name":"#f-company").focus(); return; }
+  try{ if(rec) rec.abort(); }catch(e){}
+  try{ if(state.didReady){ window.DID_AGENTS_API.functions.interrupt(); window.DID_AGENTS_API.functions.toggleMicState(true); } }catch(e){}
+  try{ speechSynthesis.cancel(); }catch(e){}
+  rec=new SR(); rec.lang = state.lang==="fr" ? "fr-CA" : "en-CA"; rec.interimResults=true; rec.maxAlternatives=1; rec.continuous=false;
+  let finalText="";
+  btn.classList.add("listening");
+  const lbl=btn.querySelector(".mic-label"); if(lbl) lbl.textContent=L.listening;
+  const stopTimer=setTimeout(()=>{ try{rec.stop();}catch(e){} }, 9000);
+  rec.onresult=e=>{
+    let txt=""; for(const r of e.results){ txt+=r[0].transcript; if(r.isFinal) finalText=txt; }
+    const p=parseSpoken(txt, field);
+    if(field==="name"){ $("#f-name").value=p.name; if(p.company) $("#f-company").value=p.company; }
+    else $("#f-company").value=p.company;
+    bump();
+  };
+  rec.onerror=e=>{ console.warn("speech",e.error); };
+  rec.onend=()=>{
+    clearTimeout(stopTimer); btn.classList.remove("listening"); if(lbl) lbl.textContent=L.sayName;
+    const val=$(field==="name"?"#f-name":"#f-company").value.trim();
+    if(!val){ say(L.didntCatch); return; }
+    if(field==="name"){
+      $("#heard-name").textContent=`${L.heardYou} ${val}${$("#f-company").value? " — "+$("#f-company").value : ""}`;
+      if($("#f-company").value) afterCompany(); else say(L.askCompany(val.split(" ")[0]));
+    } else afterCompany();
+  };
+  try{ rec.start(); }catch(e){ console.warn(e); btn.classList.remove("listening"); say(L.didntCatch); }
+}
+function afterCompany(){ if(!state.reason) say(T[state.lang].askReason); }
 function chip(text,fn){ const b=document.createElement("button"); b.className="chip"; b.textContent=text; b.onclick=()=>{fn();bump();}; return b; }
 function selectIn(wrap,b){ wrap.querySelectorAll(".chip").forEach(c=>c.classList.toggle("sel",c===b)); }
 
@@ -338,7 +447,7 @@ function bump(){
 ["touchstart","keydown","input"].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));
 
 // A full reload ends the avatar video session (so it stops billing) and clears everything.
-function resetKiosk(){ location.reload(); }
+function resetKiosk(){ try{ sessionStorage.setItem("rr_reset", String(Date.now())); }catch(e){} location.reload(); }
 
 /* ----- avatar: D-ID Agent (realistic) with a built-in voice fallback ----- */
 function loadDID(){
@@ -407,11 +516,36 @@ function voice(text){                                    // iPad's own voice (no
   speechSynthesis.speak(u);
 }
 
-/* ----- optional camera snapshot ----- */
+/* ----- camera: motion sensor (nothing is recorded or sent) + optional snapshot ----- */
 async function startCamera(){
-  if(!CONFIG.TAKE_PHOTO || !navigator.mediaDevices) return;
-  try{ state.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640,height:480},audio:false}); }
-  catch(e){ console.warn("camera",e); }
+  if(!navigator.mediaDevices || !(CONFIG.MOTION_WAKE || CONFIG.TAKE_PHOTO)) return;
+  try{ state.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:320,height:240},audio:false}); }
+  catch(e){ console.warn("camera",e); $("#foot").textContent="Camera blocked – motion wake is off (iPad Settings → Apps → Safari → Camera → Allow)"; return; }
+  if(CONFIG.MOTION_WAKE) startMotion();
+}
+function startMotion(){
+  const v=document.createElement("video"); v.playsInline=true; v.muted=true; v.srcObject=state.stream; v.play().catch(()=>{});
+  const W=64,H=48, c=document.createElement("canvas"); c.width=W; c.height=H;
+  const ctx=c.getContext("2d",{willReadFrequently:true});
+  let prev=null, hits=0;
+  setInterval(()=>{
+    if(!v.videoWidth) return;
+    ctx.drawImage(v,0,0,W,H);
+    const d=ctx.getImageData(0,0,W,H).data, g=new Uint8Array(W*H);
+    for(let i=0,j=0;i<d.length;i+=4,j++) g[j]=(d[i]*3+d[i+1]*6+d[i+2])/10;
+    if(prev){
+      let n=0; for(let k=0;k<g.length;k++) if(Math.abs(g[k]-prev[k])>CONFIG.MOTION_PIXEL_DIFF) n++;
+      const moving = n/g.length > CONFIG.MOTION_SENSITIVITY;
+      hits = moving ? hits+1 : 0;
+      if(moving) onMotion(hits);
+    }
+    prev=g;
+  },200);
+}
+function onMotion(hits){
+  if($("#s-welcome").classList.contains("on")){
+    if(hits>=CONFIG.MOTION_FRAMES && Date.now()>state.armedAt) startCheckin("en");
+  } else if($("#s-form").classList.contains("on")) bump();   // someone's still there: don't reset
 }
 async function snapshot(){
   if(!state.stream) return "";
@@ -437,20 +571,34 @@ async function notify(payload){
 }
 
 /* ----- flow ----- */
-document.querySelectorAll("[data-start]").forEach(b=>b.addEventListener("click",()=>{
-  state.lang=b.dataset.start; applyLang(); show("s-form"); bump();
+function startCheckin(lang){
+  if(state.started) return; state.started=true;
+  state.lang=lang; applyLang(); show("s-form"); bump();
   $("#fb-sub").textContent = state.lang==="fr" ? "Votre réceptionniste" : "Your receptionist";
-  // "Unlock" audio on iPad inside the tap, then start the avatar
   try{ const u=new SpeechSynthesisUtterance(" "); u.volume=0; speechSynthesis.speak(u); }catch(e){}
-  loadDID(); startCamera();
+  loadDID();                       // live avatar session starts only now (billing starts here)
   say(T[state.lang].greet);
-}));
+}
+document.querySelectorAll("[data-start]").forEach(b=>b.addEventListener("click",()=>startCheckin(b.dataset.start)));
 // Tapping the avatar side on the welcome screen also starts
-$("#avatarPane").addEventListener("click",()=>{ if($("#s-welcome").classList.contains("on")) document.querySelector('[data-start="en"]').click(); });
+$("#avatarPane").addEventListener("click",()=>{ if($("#s-welcome").classList.contains("on")) startCheckin("en"); });
+// Switch language mid check-in
+$("#btn-lang").onclick=()=>{ state.lang = state.lang==="fr" ? "en" : "fr"; applyLang(); bump(); say(T[state.lang].greet); };
+
+// Idle avatar video loops while waiting (free); fall back to the logo if it can't play
+const idle=$("#idle-vid");
+if(CONFIG.IDLE_VIDEO){ idle.src=CONFIG.IDLE_VIDEO; idle.addEventListener("playing",()=>$("#avatarPane").classList.add("idle-ok")); idle.play().catch(()=>{}); }
+
+// Motion wake: ignore motion for a short while after each reset so the last visitor walking away doesn't re-trigger it
+let lastReset=0; try{ lastReset=Number(sessionStorage.getItem("rr_reset")||0); }catch(e){}
+state.armedAt = lastReset + CONFIG.MOTION_COOLDOWN_SEC*1000;
+startCamera();
 
 $("#f-name").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#f-company").focus(); }});
 $("#f-company").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); e.target.blur(); }});
 
+$("#mic-name").onclick=()=>listenInto("name");
+$("#mic-company").onclick=()=>listenInto("company");
 $("#btn-cancel").onclick=resetKiosk;
 $("#btn-finish").onclick=resetKiosk;
 $("#btn-err-back").onclick=resetKiosk;
@@ -476,7 +624,7 @@ $("#btn-submit").onclick=async()=>{
   const payload={
     token:CONFIG.NOTIFY_TOKEN, lang:state.lang, time:new Date().toISOString(),
     name, company:$("#f-company").value.trim(), host:host.id, reason:state.reason||"",
-    note:$("#f-note").value.trim(), photo: await snapshot().catch(()=> "")
+    note:"", photo: await snapshot().catch(()=> "")
   };
   clearTimeout(state.timer);
   try{
